@@ -50,7 +50,10 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/temporal" --version
       - name: Test (unit tests, the crash tests on up to 200 questions, the server crash test on 60)
-        run: pytest -v -s
+        run: coverage run -m pytest -v -s
+      - name: Coverage table in the run summary
+        if: ${{ !cancelled() }}
+        run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
       - name: Crash test on all 1,034 questions, worker killed after 400 results
         run: python -m resumable_eval crash-test --questions 1034 --crash-after 400
       - name: Server crash test on 200 questions, Temporal server killed after 80 results
