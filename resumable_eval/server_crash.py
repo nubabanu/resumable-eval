@@ -30,14 +30,14 @@ def find_cli() -> str | None:
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+        return int(s.getsockname()[1])
 
 
 class CliServer:
     def __init__(self, cli: str, state_file: Path) -> None:
         self.cli, self.state_file, self.port = cli, state_file, free_port()
         self.address = f"127.0.0.1:{self.port}"
-        self.process: subprocess.Popen | None = None
+        self.process: subprocess.Popen[bytes] | None = None
 
     def start(self) -> None:
         command = [self.cli, "server", "start-dev", "--db-filename", str(self.state_file)]
@@ -46,6 +46,7 @@ class CliServer:
             self.process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
 
     def kill(self) -> None:
+        assert self.process is not None
         self.process.kill()  # SIGKILL on Linux, TerminateProcess on Windows: no clean shutdown
         self.process.wait()
 

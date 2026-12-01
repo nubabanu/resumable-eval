@@ -65,7 +65,15 @@ class EvalWorkflow:
         try:
             answers = await workflow.execute_activity_method(
                 Activities.ask_batch,
-                Batch(cfg.run_id, cfg.seed, ids, cfg.primary.name, cfg.faults, cfg.seconds_per_batch_question),
+                Batch(
+                    cfg.run_id,
+                    cfg.seed,
+                    ids,
+                    cfg.primary.name,
+                    cfg.faults,
+                    cfg.seconds_per_batch_question,
+                    cfg.cache_answers,
+                ),
                 start_to_close_timeout=timedelta(minutes=10),  # long: a dead worker is noticed by its heartbeats
                 heartbeat_timeout=timedelta(seconds=cfg.heartbeat_timeout_seconds),
                 retry_policy=retry_policy(cfg),
@@ -101,7 +109,7 @@ class EvalWorkflow:
     async def ask(self, cfg: RunConfig, provider: Provider, faults: Faults, question_id: int) -> Answer:
         return await workflow.execute_activity_method(
             Activities.ask_provider,
-            Question(cfg.run_id, cfg.seed, question_id, provider.name, faults),
+            Question(cfg.run_id, cfg.seed, question_id, provider.name, faults, cfg.cache_answers),
             start_to_close_timeout=timedelta(seconds=cfg.call_timeout_seconds),
             retry_policy=retry_policy(cfg),
         )

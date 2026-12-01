@@ -12,6 +12,7 @@ import time
 from datetime import timedelta
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
@@ -24,9 +25,9 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
 @cache
-def recorded_answers(provider: str) -> dict[int, dict]:
-    rows = json.loads((DATA_DIR / f"{provider}.json").read_text(encoding="utf-8"))
-    return {row["question_id"]: row for row in rows}
+def recorded_answers(provider: str) -> dict[int, dict[str, Any]]:
+    rows: list[dict[str, Any]] = json.loads((DATA_DIR / f"{provider}.json").read_text(encoding="utf-8"))
+    return {int(row["question_id"]): row for row in rows}
 
 
 class Activities:
@@ -36,12 +37,18 @@ class Activities:
 
     @activity.defn
     def ask_provider(self, q: Question) -> Answer:
-        attempt = activity.info().attempt
+        if q.cache_answers:
+            cached = store.get_cached_answer(self.db_path, q.run_id, q.question_id, q.provider)
+            if cached is not None:
+                return cached
+        info = activity.info()
+        attempt = info.attempt
         time.sleep(planned_latency(q.seed, q.provider, q.question_id, attempt, q.faults))
         fault = planned_fault(q.seed, q.provider, q.question_id, attempt, q.faults)
         if fault == "hang":
             # Sleep past the call timeout. Temporal gives up on this attempt and retries it.
-            time.sleep(activity.info().start_to_close_timeout.total_seconds() + 0.5)
+            timeout = info.start_to_close_timeout or timedelta(seconds=1)
+            time.sleep(timeout.total_seconds() + 0.5)
         if fault == "rate limit":
             # Like an HTTP 429 with a Retry-After header. Temporal waits that long before the next attempt.
             raise ApplicationError(
@@ -53,7 +60,7 @@ class Activities:
             raise ApplicationError(
                 f"{q.provider} {fault} on question {q.question_id}, attempt {attempt}", type="ProviderError"
             )
-        return self.answer(q.run_id, q.question_id, q.provider, attempt)
+        return self.answer(q.run_id, q.question_id, q.provider, attempt, cache_answers=q.cache_answers)
 
     @activity.defn
     def ask_batch(self, batch: Batch) -> list[Answer | None]:
@@ -64,33 +71,57 @@ class Activities:
         after the last answer that reached the server, not at the start of the batch.
         """
         info = activity.info()
-        answers = [Answer(**a) if a else None for a in info.heartbeat_details[0]] if info.heartbeat_details else []
+        details: list[Any] = list(info.heartbeat_details[0]) if info.heartbeat_details else []
+        answers: list[Answer | None] = [Answer(**a) if a else None for a in details]
         for question_id in batch.question_ids[len(answers) :]:
+            if batch.cache_answers:
+                cached = store.get_cached_answer(self.db_path, batch.run_id, question_id, batch.provider)
+                if cached is not None:
+                    answers.append(cached)
+                    activity.heartbeat(answers)
+                    continue
             time.sleep(batch.seconds_per_question)  # a slow call
             if planned_fault(batch.seed, batch.provider, question_id, 1, batch.faults):
                 # One try per question in a batch: a call that fails or would hang is left to the workflow,
                 # which asks that question again on its own, with retries and the fallback.
                 answers.append(None)
             else:
-                answers.append(self.answer(batch.run_id, question_id, batch.provider, info.attempt))
+                answers.append(
+                    self.answer(
+                        batch.run_id, question_id, batch.provider, info.attempt, cache_answers=batch.cache_answers
+                    )
+                )
             activity.heartbeat(answers)
         return answers
 
-    def answer(self, run_id: str, question_id: int, provider: str, attempt: int) -> Answer:
-        """The recorded answer, after writing the call to the ledger."""
+    def answer(
+        self, run_id: str, question_id: int, provider: str, attempt: int, *, cache_answers: bool = False
+    ) -> Answer:
+        """The recorded answer, after writing the call to the ledger (and optional response cache)."""
         row = recorded_answers(provider)[question_id]
-        store.log_call(self.db_path, run_id, question_id, provider, attempt)
-        if question_id == self.exit_after_answer:
-            os._exit(1)  # the answer exists, but the worker dies before it can tell Temporal
-        return Answer(
+        built = Answer(
             question_id=question_id,
             provider=provider,
             attempt=attempt,
-            sql=row["sql"],
-            correct=row["correct"],
-            prompt_tokens=row["prompt_tokens"],
-            generated_tokens=row["generated_tokens"],
+            sql=str(row["sql"]),
+            correct=bool(row["correct"]),
+            prompt_tokens=int(row["prompt_tokens"]),
+            generated_tokens=int(row["generated_tokens"]),
         )
+        store.log_call(
+            self.db_path,
+            run_id,
+            question_id,
+            provider,
+            attempt,
+            prompt_tokens=built.prompt_tokens,
+            generated_tokens=built.generated_tokens,
+        )
+        if cache_answers:
+            store.save_cached_answer(self.db_path, run_id, built)
+        if question_id == self.exit_after_answer:
+            os._exit(1)  # the answer exists, but the worker dies before it can tell Temporal
+        return built
 
     @activity.defn
     def save_result(self, result: Result) -> None:

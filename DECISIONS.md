@@ -2,6 +2,24 @@
 
 Each entry: what was chosen, why, and what was rejected.
 
+## Workflow architecture
+
+### Worst-case reservation vs at-least-once provider billing
+
+`Budget` reserves `max_prompt_tokens * input_price + max_tokens * output_price` at the dearer (fallback) provider before scheduling a question (`budget.py`), then settles to actual cost when the result returns. That keeps `summary.spent` strictly within `limit` even with `in_flight > 1`. Because Temporal executes activities at least once, a worker killed between receiving an upstream LLM answer and reporting it to Temporal triggers a retry (`11` ledger rows for `10` questions in `test_crash.py`). `store.billed_cost` tracks total attempt-level spend in the `calls` ledger, and `RunConfig(cache_answers=True)` writes responses to `cached_answers` inside the activity before returning so retries read the cached answer instead of double-billing an external API. Rejected: deduplicating only at `save_result`, which protects result counts (`summary.spent`) without bounding upstream API calls on retry.
+
+### Replay determinism with `workflow.patched` and static import contracts
+
+Workflow code must replay identically against stored event histories (`workflow.py`), so changing the budget reservation rule between v1.0 and v1.1 uses `workflow.patched("reserve-worst-case")`: existing histories without the marker replay the v1.0 rule without `NondeterminismError`, while new runs record the marker (`test_versioning.py`). `import-linter` enforces statically in CI that `budget` and `shared` never import `store`, `activities`, `worker`, `sqlite3` or `subprocess`.
+
+### One-time WAL initialization and SQLite concurrency
+
+`store.connect` initializes `PRAGMA journal_mode=WAL` and `SCHEMA` once per resolved database path per process rather than calling `executescript(SCHEMA)` on every read or write, avoiding repeated implicit commits and schema locks while `harness.py` polls progress at 50 Hz alongside concurrent worker writes.
+
+### History size and why 1,034 questions fit one workflow run
+
+Each question adds ~12 history events (`12,535` events for 1,034 questions), well under Temporal's 51,200-event limit (~4,200 questions). Above ~2,000–3,000 questions, `EvalWorkflow` should checkpoint `(next_question_id, summary, budget.spent)` via `workflow.continue_as_new` and fold `save_result` into `ask_provider` to halve event count per question.
+
 ## Checks and CI
 
 ### pre-commit runs the checks
@@ -16,9 +34,9 @@ One file, `.pre-commit-config.yaml`, lists every check with a pinned version. Th
 
 One fast tool for lint, import order and formatting. It used to run as a step of the test job; now it runs once, in the pre-commit job, at the same version (0.17.6) as in `requirements-dev.txt`. Rejected: flake8, isort and black, three tools for what ruff does alone.
 
-### No type checker yet
+### Static analysis: mypy --strict, vulture, import-linter and deptry
 
-On 29 Nov 2026 `mypy --strict` reported 55 errors in 10 of 20 files. 43 of them are missing type annotations (`no-untyped-def`, `no-untyped-call`, `type-arg`); the other 12 need reading one by one. Adding the annotations touches most functions, so it is a change of its own, reviewed on its own, not a lint fix. Until then mypy is not a hook.
+`mypy --strict` checks every module in `resumable_eval/`, `vulture` checks for dead code (ignoring Temporal's `@workflow.*` and `@activity.*` reflection entry points), `import-linter` enforces both the deterministic workflow sandbox boundary and the eight-layer internal dependency graph, and `deptry` checks declared dependencies against `pyproject.toml`.
 
 ### typos
 

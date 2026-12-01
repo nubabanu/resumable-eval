@@ -8,7 +8,15 @@ authors = [{ name = "Zuhal Karadavut" }]
 dependencies = ["temporalio==1.37.0"]
 
 [project.optional-dependencies]
-dev = ["pytest==9.2.0", "ruff==0.17.6", "coverage==7.18.0"]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+    "coverage==7.18.0",
+    "mypy==2.4.1",
+    "vulture==2.16",
+    "import-linter==2.17",
+    "deptry==0.25.1",
+]
 
 [build-system]
 requires = ["setuptools>=69"]
@@ -19,13 +27,73 @@ packages = ["resumable_eval"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.ruff]
 line-length = 120
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RET", "ARG", "ERA", "PL", "RUF", "C90", "PTH"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.per-file-ignores]
+"resumable_eval/harness.py" = ["PLR0913", "PLR0917"]
+"resumable_eval/store.py" = ["PLR0913", "PLR0917"]
+"resumable_eval/activities.py" = ["PLR0913", "PLR0917"]
+"resumable_eval/worker.py" = ["PLR0913", "PLR0917"]
+"scripts/*" = ["PLR2004"]
+"tests/*" = ["PLR2004", "ARG001", "PLR0913", "PLR0917"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["resumable_eval"]
+warn_unreachable = true
+
+[tool.vulture]
+paths = ["resumable_eval"]
+min_confidence = 80
+ignore_decorators = ["@workflow.*", "@activity.*"]
+
+[tool.importlinter]
+root_package = "resumable_eval"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Deterministic workflow budget and message modules stay free of I/O modules"
+type = "forbidden"
+source_modules = ["resumable_eval.budget", "resumable_eval.shared"]
+forbidden_modules = [
+    "resumable_eval.store",
+    "resumable_eval.activities",
+    "resumable_eval.worker",
+    "resumable_eval.harness",
+    "resumable_eval.server_crash",
+    "sqlite3",
+    "subprocess",
+]
+
+[[tool.importlinter.contracts]]
+name = "Layered architecture inside resumable_eval"
+type = "layers"
+layers = [
+    "resumable_eval.__main__",
+    "resumable_eval.server_crash",
+    "resumable_eval.harness",
+    "resumable_eval.worker",
+    "resumable_eval.workflow",
+    "resumable_eval.activities",
+    "resumable_eval.store | resumable_eval.faults | resumable_eval.budget",
+    "resumable_eval.shared",
+]
+
+[tool.deptry]
+known_first_party = ["resumable_eval"]
+extend_exclude = ["scripts", "tests"]
+ignore = ["DEP002", "DEP003"]
 
 [tool.coverage.run]
 branch = true

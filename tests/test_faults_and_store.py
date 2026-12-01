@@ -3,7 +3,7 @@ import statistics
 from dataclasses import replace
 
 from resumable_eval import store
-from resumable_eval.activities import recorded_answers
+from resumable_eval.activities import Activities, recorded_answers
 from resumable_eval.budget import Budget, worst_case
 from resumable_eval.faults import LATENCY_CAP_SECONDS, planned_fault, planned_latency
 from resumable_eval.shared import FALLBACK, PRICES, PRIMARY, Faults, Result, RunConfig, cost
@@ -86,3 +86,20 @@ def test_the_old_budget_rule_could_pass_the_limit_by_one_answer():
     while old.take(1):
         old.settle(0.004)
     assert old.spent > old.limit  # 0.012: why version 1.1 reserves before asking
+
+
+def test_cached_answers_prevent_duplicate_provider_billing_on_retry(tmp_path):
+    db = str(tmp_path / "results.db")
+    act = Activities(db)
+    first = act.answer("run-cache", 0, PRIMARY.name, attempt=1, cache_answers=True)
+    cached = store.get_cached_answer(db, "run-cache", 0, PRIMARY.name)
+    assert cached == first
+    assert store.calls(db, "run-cache") == [(0, PRIMARY.name, 1)]
+    expected_cost = cost(first.prompt_tokens, first.generated_tokens, PRIMARY)
+    assert store.billed_cost(db, "run-cache") == expected_cost
+
+    # Without response caching, a second attempt bills a second call in the ledger.
+    act.answer("run-uncached", 0, PRIMARY.name, attempt=1, cache_answers=False)
+    act.answer("run-uncached", 0, PRIMARY.name, attempt=2, cache_answers=False)
+    assert len(store.calls(db, "run-uncached")) == 2
+    assert store.billed_cost(db, "run-uncached") == 2 * expected_cost

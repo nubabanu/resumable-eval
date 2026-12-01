@@ -20,7 +20,7 @@ class Provider:
 
 
 def provider(name: str) -> Provider:
-    return Provider(name, input_price=PRICES[name]["input"], output_price=PRICES[name]["output"])
+    return Provider(name, input_price=float(PRICES[name]["input"]), output_price=float(PRICES[name]["output"]))
 
 
 PRIMARY = provider("q4_k_m")
@@ -62,6 +62,7 @@ class RunConfig:
     seconds_per_batch_question: float = 0.2  # how long a batch call takes for each question
     heartbeat_timeout_seconds: float = 2.0
     approval_timeout_seconds: float | None = None  # if set, wait this long for approve or reject at the end
+    cache_answers: bool = False  # if True, retries read an answer already stored before a worker crash
 
 
 @dataclass
@@ -71,6 +72,7 @@ class Question:
     question_id: int
     provider: str
     faults: Faults
+    cache_answers: bool = False
 
 
 @dataclass
@@ -81,6 +83,7 @@ class Batch:
     provider: str
     faults: Faults
     seconds_per_question: float
+    cache_answers: bool = False
 
 
 @dataclass

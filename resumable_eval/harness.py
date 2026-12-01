@@ -16,8 +16,9 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
-from temporalio.client import Client, WorkflowHistory
+from temporalio.client import Client, WorkflowHandle, WorkflowHistory
 from temporalio.testing import WorkflowEnvironment
 
 from resumable_eval import store
@@ -45,7 +46,7 @@ def new_run_id(name: str) -> str:
     return f"{name}-{uuid.uuid4().hex[:8]}"
 
 
-def start_worker(address: str, queue: str, db: Path, exit_after_answer: int | None = None) -> subprocess.Popen:
+def start_worker(address: str, queue: str, db: Path, exit_after_answer: int | None = None) -> subprocess.Popen[bytes]:
     command = [sys.executable, "-m", "resumable_eval", "worker", "--address", address, "--queue", queue]
     command += ["--db", str(db)]
     if exit_after_answer is not None:
@@ -54,7 +55,7 @@ def start_worker(address: str, queue: str, db: Path, exit_after_answer: int | No
         return subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
 
 
-async def start_run(client: Client, cfg: RunConfig, queue: str):
+async def start_run(client: Client, cfg: RunConfig, queue: str) -> WorkflowHandle[EvalWorkflow, Summary]:
     return await client.start_workflow(
         EvalWorkflow.run, cfg, id=cfg.run_id, task_queue=queue, task_timeout=timedelta(seconds=2)
     )
@@ -106,15 +107,22 @@ async def run_once(
     return await report(handle, db, cfg.run_id, summary, crashed_after, time.monotonic() - started)
 
 
-async def report(handle, db: Path, run_id: str, summary: Summary, crashed_after: int | None, seconds: float) -> Report:
+async def report(
+    handle: WorkflowHandle[Any, Summary],
+    db: Path,
+    run_id: str,
+    summary: Summary,
+    crashed_after: int | None,
+    seconds: float,
+) -> Report:
     history = await handle.fetch_history()
     results, ledger, workers = store.results(db, run_id), store.calls(db, run_id), store.workers(db, run_id)
     return Report(summary, results, ledger, workers, crashed_after, history, seconds)
 
 
-def planned_faults(cfg: RunConfig, questions: int) -> Counter:
+def planned_faults(cfg: RunConfig, questions: int) -> Counter[str]:
     """What the seed plans for the primary on the first questions: dead and flaky questions, and each fault."""
-    counts = Counter()
+    counts: Counter[str] = Counter()
     for question_id in range(questions):
         attempts = range(1, cfg.max_attempts + 1)
         faults = [planned_fault(cfg.seed, cfg.primary.name, question_id, a, cfg.faults) for a in attempts]
@@ -169,7 +177,7 @@ class CrashTest:
         )
 
 
-def comparable(report: Report) -> tuple:
+def comparable(report: Report) -> tuple[list[tuple[int, str, bool, str, bool, float, str]], Summary]:
     rows = [(r.question_id, r.provider, r.used_fallback, r.sql, r.correct, r.cost, r.error) for r in report.results]
     return rows, replace(report.summary, run_id="")
 
@@ -196,7 +204,9 @@ def compare(cfg: RunConfig, baseline: Report, crashed: Report) -> CrashTest:
     )
 
 
-async def crash_test(client: Client, cfg: RunConfig, db: Path, baseline: RunConfig | None = None, **crash) -> CrashTest:
+async def crash_test(
+    client: Client, cfg: RunConfig, db: Path, baseline: RunConfig | None = None, **crash: Any
+) -> CrashTest:
     """Run `baseline` (default: the same settings) without a crash and `cfg` with one, and compare them."""
     uninterrupted = await run_once(client, replace(baseline or cfg, run_id=new_run_id("uninterrupted")), db)
     crashed = await run_once(client, replace(cfg, run_id=new_run_id("crashed")), db, **crash)
