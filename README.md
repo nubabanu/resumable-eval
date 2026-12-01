@@ -2,6 +2,8 @@
 
 [![ci](https://github.com/zuhalsicim/resumable-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/zuhalsicim/resumable-eval/actions/workflows/ci.yml)
 
+**Portfolio & proof:** [zuhalsicimkaradavut.com](https://zuhalsicimkaradavut.com) · **Author:** [Zuhal Karadavut (Zuhal Sicim · @zuhalsicim)](https://zuhalsicimkaradavut.com)
+
 An LLM benchmark run as a [Temporal](https://temporal.io) workflow, with retries, a fallback model and a cost budget that is never overspent. Kill the worker halfway, or the Temporal server itself, and the run still ends with exactly the results it would have had without the crash.
 
 Does it hold? In CI the worker is killed hard after 400 of 1,034 results. The run still completes with 1,034 results, none missing, every question counted once, and ends identical to the uninterrupted run ([CI run 45843418771](https://github.com/zuhalsicim/resumable-eval/actions/runs/45843418771)). The same holds when the Temporal server itself is killed after 80 of 200 results. The provider answers are recorded ones, replayed with planned faults; a full run scores 616 of 1,034 and spends $0.5492 at the prices in [prices.toml](prices.toml).
