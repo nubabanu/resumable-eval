@@ -1,8 +1,16 @@
 # resumable-eval
 
+[![PyPI](https://img.shields.io/pypi/v/resumable-eval.svg)](https://pypi.org/project/resumable-eval/)
+[![Python 3.12+](https://img.shields.io/pypi/pyversions/resumable-eval.svg)](https://pypi.org/project/resumable-eval/)
 [![ci](https://github.com/zuhalsicim/resumable-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/zuhalsicim/resumable-eval/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Portfolio & proof:** [zuhalsicimkaradavut.com](https://zuhalsicimkaradavut.com) · **Author:** [Zuhal Karadavut (Zuhal Sicim · @zuhalsicim)](https://zuhalsicimkaradavut.com)
+**PyPI:** [pypi.org/project/resumable-eval](https://pypi.org/project/resumable-eval/) · **Portfolio & proof:** [zuhalsicimkaradavut.com](https://zuhalsicimkaradavut.com) · **Author:** [Zuhal Karadavut (Zuhal Sicim · @zuhalsicim)](https://zuhalsicimkaradavut.com)
+
+```bash
+pip install resumable-eval
+resumable-eval crash-test --questions 200 --crash-after 80
+```
 
 An LLM benchmark run as a [Temporal](https://temporal.io) workflow, with retries, a fallback model and a cost budget that is never overspent. Kill the worker halfway, or the Temporal server itself, and the run still ends with exactly the results it would have had without the crash.
 
