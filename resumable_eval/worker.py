@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """A worker: the process that runs the workflow and activity code.
 
 It asks the Temporal server for tasks on one task queue. It keeps no state of its own

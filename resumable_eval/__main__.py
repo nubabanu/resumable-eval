@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Command line.
 
 python -m resumable_eval run --questions 200 --budget 1.00 --crash-after 80

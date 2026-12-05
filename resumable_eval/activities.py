@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """The activities: the steps of a run that touch the outside world.
 
 ask_provider plays the model provider. It returns the answer recorded in the benchmark,

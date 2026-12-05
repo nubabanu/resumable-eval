@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Version 1.1 as it would be without workflow.patched: every run reserves the worst case, old runs too.
 
 Only for the versioning test, which shows that replaying a run started on version 1.0 with this

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Copy the recorded answers of two precisions from a clone of sql-under-compression into data/.
 
 python scripts/copy_data.py ../sql-under-compression

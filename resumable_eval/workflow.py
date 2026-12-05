@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """The workflow: the plan of one benchmark run.
 
 Temporal stores the result of every step in the run's event history. When a worker dies,

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Kill the Temporal server itself in the middle of a run, and restart it from its file.
 
 The server here is the Temporal CLI dev server started with --db-filename, so it keeps its

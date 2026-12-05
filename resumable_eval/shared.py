@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """The messages passed between the workflow, the activities and the harness, the prices and the cost rule.
 
 The workflow imports this module, so everything here must be deterministic. The prices are read from

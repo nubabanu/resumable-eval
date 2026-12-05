@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Run a benchmark on a local Temporal server with workers in their own processes, and crash them.
 
 run_once starts one or more worker processes, starts the workflow and waits for its result. On

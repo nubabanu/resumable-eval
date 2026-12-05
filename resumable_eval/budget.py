@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """The budget of a run: reserve the most a question can cost before asking it, settle to its real cost after.
 
 The workflow imports this module, so everything here must be deterministic.

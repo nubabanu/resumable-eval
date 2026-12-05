@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """A SQLite file with three tables, written by the activities and read by the harness.
 
 results:        one row per run and question. The first write wins: writing the same key again changes nothing.

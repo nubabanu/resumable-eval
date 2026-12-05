@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """The fault plan: which attempt of which call fails, how, and how long each call takes.
 
 Everything here depends only on the seed, the provider, the question and the attempt number.

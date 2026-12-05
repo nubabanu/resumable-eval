@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """workflow.py as it was in version 1.0 (commit 71a8b36), to test that a run started on it can finish on new code.
 
 Apart from this docstring, two lines differ from that file: the class name and the name in @workflow.defn,
