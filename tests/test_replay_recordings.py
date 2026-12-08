@@ -22,14 +22,23 @@ QUESTIONS = 1034  # every recorded answer; the CI crash-test uses this many
 KILL_AFTER = 400  # results already saved when CI kills the worker
 
 
-def recorded_result(cfg: RunConfig, question_id: int) -> Result:
-    """The row the workflow stores: the primary's recorded answer, or the fallback's if every attempt faults."""
-    attempts = range(1, cfg.max_attempts + 1)
-    faults = [planned_fault(cfg.seed, cfg.primary.name, question_id, attempt, cfg.faults) for attempt in attempts]
-    if all(faults):
-        provider, used_fallback, attempt = cfg.fallback, True, 1
-    else:
-        provider, used_fallback, attempt = cfg.primary, False, faults.index(None) + 1
+def recorded_result(cfg: RunConfig, question_id: int, lost_answers: int = 0) -> Result:
+    """The row the workflow stores: the primary's recorded answer, or the fallback's if nothing is left.
+
+    A crash after the provider has answered loses that attempt, and the same recorded answer moves to
+    the next one. `lost_answers` is how many of those crashes happen on this question. The fallback
+    is used only when every attempt has either faulted or been lost.
+    """
+    lost = lost_answers
+    provider, used_fallback, attempt = cfg.fallback, True, 1
+    for candidate in range(1, cfg.max_attempts + 1):
+        if planned_fault(cfg.seed, cfg.primary.name, question_id, candidate, cfg.faults):
+            continue
+        if lost:
+            lost -= 1
+            continue
+        provider, used_fallback, attempt = cfg.primary, False, candidate
+        break
     row = recorded_answers(provider.name)[question_id]
     price = cost(int(row["prompt_tokens"]), int(row["generated_tokens"]), provider)
     return Result(
@@ -112,3 +121,26 @@ def test_a_replay_after_a_kill_at_400_counts_each_question_once(tmp_path):
     assert math.isclose(replayed.spent, math.fsum(row.cost for row in stored))
     primary_correct = sum(bool(recorded_answers(PRIMARY.name)[q]["correct"]) for q in range(QUESTIONS))
     assert primary_correct == 614
+
+
+def test_a_third_crash_during_retries_stays_on_the_recorded_primary():
+    # An answerable question fails at most twice, so three lost answers still leave the sixth attempt.
+    cfg = RunConfig("replay", questions=QUESTIONS, budget=1.0)
+    question_id = next(
+        q
+        for q in range(QUESTIONS)
+        if planned_fault(cfg.seed, PRIMARY.name, q, 2, cfg.faults)
+        and not planned_fault(cfg.seed, PRIMARY.name, q, 3, cfg.faults)
+    )
+    quiet = recorded_result(cfg, question_id)
+    crashed = recorded_result(cfg, question_id, lost_answers=3)
+    recorded = recorded_answers(PRIMARY.name)[question_id]
+    assert crashed.used_fallback is False
+    assert crashed.provider == PRIMARY.name
+    assert crashed.attempt == quiet.attempt + 3
+    assert (crashed.sql, crashed.correct, crashed.cost) == (quiet.sql, quiet.correct, quiet.cost)
+    assert crashed.sql == str(recorded["sql"])
+    # Five attempts are one short: the third lost answer would be the fallback's row.
+    five = recorded_result(replace(cfg, max_attempts=5), question_id, lost_answers=3)
+    assert five.used_fallback is True
+    assert five.provider == FALLBACK.name

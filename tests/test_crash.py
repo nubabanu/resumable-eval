@@ -52,6 +52,18 @@ def test_two_crashes_during_one_questions_retries_do_not_change_its_answer(tmp_p
     assert [r.used_fallback for r in test.report.results if r.question_id == q] == [True]
 
 
+def test_three_crashes_during_one_questions_retries_do_not_send_it_to_the_fallback(tmp_path):
+    # The same question as the two-crash test: it fails twice, so the recorded answer is on attempt 3.
+    # Three workers die right after that answer, on attempts 3, 4 and 5. Attempt 6 reports it.
+    faults = Faults(dead_rate=0.0, flaky_rate=1.0, hang_share=0.0)
+    cfg = RunConfig("", questions=8, budget=10.0, faults=faults)
+    q = next(q for q in range(8) if planned_fault(cfg.seed, PRIMARY.name, q, 2, faults))
+    test = run_crash_test(cfg, tmp_path / "results.db", exit_after_answer=q, exits=3)
+    assert test.passed
+    assert [a for question_id, _, a in test.report.calls if question_id == q] == [3, 4, 5, 6]
+    assert [r.used_fallback for r in test.report.results if r.question_id == q] == [False]
+
+
 def test_a_batch_resumes_from_its_last_heartbeat_after_the_worker_dies(tmp_path):
     # One long activity for 10 questions, 0.3 s each, with a heartbeat after each question.
     # The worker dies right after the provider answered question 6.

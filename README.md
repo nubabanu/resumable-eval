@@ -79,9 +79,10 @@ Temporal runs an activity at least once, not exactly once, and that is why the w
 
 A crash loses the attempt that was running, and Temporal counts it as a timed-out attempt.
 The fault plan depends only on the seed, the provider, the question and the attempt number. So a lost attempt that would have failed changes nothing, and one that would have answered moves the same answer to the next attempt: a crash can only use up an attempt.
-An answerable question fails at most twice, so with 5 attempts it survives two crashes: 2 failures + 2 lost attempts + 1 answer.
-The test picks a question that fails twice. The worker dies right after its third attempt answered, the next worker right after its fourth; the fifth attempt answers, and the results are identical. The ledger shows attempts 3, 4 and 5 for that question.
-With the 4 attempts of version 1.0, the same two crashes send the question to the fallback and the results differ: that is why version 1.1 has 5.
+An answerable question fails at most twice, so with 6 attempts it survives three crashes: 2 failures + 3 lost attempts + 1 answer.
+The test of two crashes picks a question that fails twice. The worker dies right after its third attempt answered, the next worker right after its fourth; the fifth attempt answers, and the results are identical. The ledger shows attempts 3, 4 and 5 for that question.
+With the 4 attempts of version 1.0, the same two crashes send the question to the fallback and the results differ.
+A third crash loses attempt 5 as well. The sixth attempt answers with the same recorded row, the question stays on the primary, and the results stay identical. The ledger shows attempts 3, 4, 5 and 6.
 
 ### Heartbeats: a long batch resumes where it stopped
 
@@ -111,6 +112,8 @@ With `approval_timeout_seconds` set, the workflow waits after the last question 
 | `test_replay_recordings.py::test_a_replay_after_a_kill_at_400_counts_each_question_once` | Replaying the committed recordings after 400 of 1,034 results counts each question once. The correct count, the fallback count, the spend and the result rows match the uninterrupted aggregate. |
 | `test_crash.py::test_an_answer_lost_before_it_reached_temporal_is_asked_again_but_counted_once` | Temporal runs an activity at least once: an answer lost before the worker reported it is asked again (11 ledger answers for 10 questions) and counted once. |
 | `test_crash.py::test_two_crashes_during_one_questions_retries_do_not_change_its_answer` | Two workers die in the retry window of the same question, each right after an attempt answered; the fifth attempt answers and the results are identical. With four attempts the same crashes send the question to the fallback. |
+| `test_crash.py::test_three_crashes_during_one_questions_retries_do_not_send_it_to_the_fallback` | Three workers die in that same window; the sixth attempt answers, the question stays on the primary, and the results are identical. |
+| `test_replay_recordings.py::test_a_third_crash_during_retries_stays_on_the_recorded_primary` | Replaying the committed recordings, three lost answers on a question that fails twice still return the primary's row. Five attempts would use the fallback's. |
 | `test_server_crash.py` and the CI step `server-crash-test` | The Temporal server killed hard and restarted on its state file loses nothing: the run ends identical to an uninterrupted one. |
 | `test_crash.py::test_a_batch_resumes_from_its_last_heartbeat_after_the_worker_dies` | A long batch activity whose worker dies is noticed by the heartbeat timeout, not the 10-minute start-to-close timeout, and its next attempt resumes from the heartbeat details, not from the start of the batch. |
 | `test_crash.py::test_two_workers_share_the_run_and_one_of_them_is_killed` | Two workers on one task queue, four questions in flight, one worker killed: the survivor finishes, and the results equal a run that asks one question at a time. |
@@ -123,7 +126,7 @@ With `approval_timeout_seconds` set, the workflow waits after the last question 
 | `test_workflow.py::test_questions_in_flight_at_once_give_the_same_results_as_one_at_a_time` | Asking four questions at once changes no result and no sum. |
 | `test_workflow.py::test_batch_mode_gives_the_same_results_as_one_activity_per_question` | A question that fails inside a batch is asked again on its own; batch mode ends with the same results. |
 | `test_workflow.py::test_a_rate_limited_call_is_retried_after_the_wait_the_provider_asked_for` | A 429-like error with a retry-after makes Temporal wait that long (1.5 s), not the policy's 0.1 s. |
-| `test_faults_and_store.py` | The fault plan repeats with the seed; two lost attempts cannot send an answerable question to the fallback; rate limits move no other fault; latency is seeded and below the timeout; the first write of a result wins; prices come from `prices.toml`; no answer costs more than the worst case; reserving never lets the spend pass the limit, while the old rule could. |
+| `test_faults_and_store.py` | The fault plan repeats with the seed; three lost attempts cannot send an answerable question to the fallback; rate limits move no other fault; latency is seeded and below the timeout; the first write of a result wins; prices come from `prices.toml`; no answer costs more than the worst case; reserving never lets the spend pass the limit, while the old rule could. |
 
 ## Run it
 
@@ -151,7 +154,7 @@ $ python -m resumable_eval run --questions 200 --crash-after 80
 run-e2ee9620: completed
 answered 200 of 200, 102 correct, 2 by the fallback
 spent $0.0855 of $1.00
-faults planned for q4_k_m: dead questions 2, flaky questions 12, errors 25, hangs 3
+faults planned for q4_k_m: dead questions 2, flaky questions 12, errors 27, hangs 3
 worker killed after 80 results, another worker took over
 provider answers in ledger: 200, result rows: 200 (in runs\results.db)
 history events: 2422, seconds: 38.6
@@ -160,7 +163,7 @@ $ python -m resumable_eval run --questions 200 --budget 0.05
 run-b3a7eae0: budget exhausted after question 98
 answered 98 of 200, 57 correct, 1 by the fallback
 spent $0.0399 of $0.05
-faults planned for q4_k_m: dead questions 1, flaky questions 6, errors 14, hangs 1
+faults planned for q4_k_m: dead questions 1, flaky questions 6, errors 15, hangs 1
 provider answers in ledger: 98, result rows: 98 (in runs\results.db)
 history events: 1189, seconds: 19.1
 ```
@@ -188,7 +191,7 @@ The budget run stops after question 98 with $0.0399 spent: the next question cou
 - The model calls are replayed. No answer changes on a retry; that is what lets the tests compare a crashed run with an uninterrupted one exactly. With a real provider you would compare the stored answers instead. Latency and rate limits are drawn from the seed, not measured.
 - The reservation is cautious: it assumes the longest prompt and the dearer provider for every question, $0.01024, about 19 times the average cost of a question in the 1,034-question run ($0.5492 / 1,034). So a run stops while about a cent of the budget is still free. A real system would count each prompt before the call.
 - Workflow budget vs at-least-once provider billing: `Budget` bounds the deduplicated workflow spend (`summary.spent`). When a worker crashes after a provider returned an answer and before Temporal heard back, Temporal retries the activity (`store.billed_cost` sums every attempt in the `calls` ledger). Setting `cache_answers=True` on `RunConfig` persists each provider response to `cached_answers` before returning so retries hit the cache instead of billing the provider twice.
-- A question survives two crashes during its retries. A third one in the same question could still send it to the fallback.
+- A question survives three crashes during its retries. An answerable question fails at most twice, and 2 failures + 3 lost attempts + 1 answer fit in 6 attempts, so that third crash stays on the primary.
 - The server crash test kills the server process, not the machine, so data the operating system had not yet written to disk is not put to the test. It uses the dev server with SQLite, not a cluster.
 - Questions in flight go in windows: a window waits for its slowest question before the next one starts. There is no client-side rate limit per provider.
 - Batch mode asks the primary only and makes one try per question inside the batch; a question that fails there goes back to the normal path.

@@ -4,6 +4,10 @@ Each entry: what was chosen, why, and what was rejected.
 
 ## Workflow architecture
 
+### Six attempts so a third crash stays on the primary
+
+An answerable question fails at most twice (`faults.py`: dead, or the first one or two attempts). Temporal counts a crash as a timed-out attempt, so the attempt that would have returned the recorded answer moves to the next number. Two crashes fit in five attempts (2 failures + 2 lost + 1 answer). A third lost answer needs a sixth, which is `RunConfig.max_attempts`. The recorded-answer replay drops those lost answers the same way and still keeps the primary's row. Rejected: a cap of 5, which sends that question to the fallback, and retrying timeouts without a cap, which would never give up on a planned hang.
+
 ### Worst-case reservation vs at-least-once provider billing
 
 `Budget` reserves `max_prompt_tokens * input_price + max_tokens * output_price` at the dearer (fallback) provider before scheduling a question (`budget.py`), then settles to actual cost when the result returns. That keeps `summary.spent` strictly within `limit` even with `in_flight > 1`. Because Temporal executes activities at least once, a worker killed between receiving an upstream LLM answer and reporting it to Temporal triggers a retry (`11` ledger rows for `10` questions in `test_crash.py`). `store.billed_cost` tracks total attempt-level spend in the `calls` ledger, and `RunConfig(cache_answers=True)` writes responses to `cached_answers` inside the activity before returning so retries read the cached answer instead of double-billing an external API. Rejected: deduplicating only at `save_result`, which protects result counts (`summary.spent`) without bounding upstream API calls on retry.
