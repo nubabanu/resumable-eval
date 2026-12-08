@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Zuhal Karadavut
 
 """workflow.py as it was in version 1.0 (commit 71a8b36), to test that a run started on it can finish on new code.

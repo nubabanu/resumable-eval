@@ -3,7 +3,7 @@
 [![PyPI](https://img.shields.io/pypi/v/resumable-eval.svg)](https://pypi.org/project/resumable-eval/)
 [![Python 3.12+](https://img.shields.io/pypi/pyversions/resumable-eval.svg)](https://pypi.org/project/resumable-eval/)
 [![ci](https://github.com/zuhalsicim/resumable-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/zuhalsicim/resumable-eval/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
 **PyPI:** [pypi.org/project/resumable-eval](https://pypi.org/project/resumable-eval/) · **Portfolio & proof:** [zuhalsicimkaradavut.com](https://zuhalsicimkaradavut.com) · **Author:** [Zuhal Karadavut (Zuhal Sicim · @zuhalsicim)](https://zuhalsicimkaradavut.com)
 
