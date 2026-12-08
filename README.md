@@ -65,6 +65,7 @@ Version 1.0 had 2,420 and 12,536 events and took 34 / 36 and 250 / 252 seconds (
 
 On all 1,034 questions the seed plans 20 dead and 87 flaky questions for the primary, with 207 errors and 28 hangs over the 5 attempts.
 The run answers 20 questions with the fallback, gets 616 of 1,034 right (the primary alone: 614) and spends $0.5492 (`python -m resumable_eval run --questions 1034 --crash-after 400`).
+`tests/test_replay_recordings.py` checks this cut from the committed recordings, with no worker and no server: it saves the first 400 results, saves them again the way a replay does, finishes the rest from the same files, and checks that each question is counted once and that the correct count, the fallback count and the spend match the uninterrupted aggregate.
 
 Where the kill lands is chance.
 In an earlier CI run ([45826694170](https://github.com/zuhalsicim/resumable-eval/actions/runs/45826694170), version 1.0) it landed on all 1,034 questions after a provider had answered and before the worker had reported the answer: the ledger had 1,035 answers, one question was answered twice, and the run still counted every question once and ended identical to the uninterrupted run.
@@ -107,6 +108,7 @@ With `approval_timeout_seconds` set, the workflow waits after the last question 
 | Test | What it proves |
 |---|---|
 | `test_crash.py::test_a_killed_worker_is_replaced_and_the_run_ends_as_if_nothing_happened` | A worker killed hard after 80 of 200 results is replaced, and the run ends identical to an uninterrupted one. The CI step does the same on all 1,034 questions, killed after 400. |
+| `test_replay_recordings.py::test_a_replay_after_a_kill_at_400_counts_each_question_once` | Replaying the committed recordings after 400 of 1,034 results counts each question once. The correct count, the fallback count, the spend and the result rows match the uninterrupted aggregate. |
 | `test_crash.py::test_an_answer_lost_before_it_reached_temporal_is_asked_again_but_counted_once` | Temporal runs an activity at least once: an answer lost before the worker reported it is asked again (11 ledger answers for 10 questions) and counted once. |
 | `test_crash.py::test_two_crashes_during_one_questions_retries_do_not_change_its_answer` | Two workers die in the retry window of the same question, each right after an attempt answered; the fifth attempt answers and the results are identical. With four attempts the same crashes send the question to the fallback. |
 | `test_server_crash.py` and the CI step `server-crash-test` | The Temporal server killed hard and restarted on its state file loses nothing: the run ends identical to an uninterrupted one. |
