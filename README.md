@@ -26,8 +26,8 @@ This repo answers that with Temporal, at the smallest size that still has every 
 
 ## How it works
 
-1. One run is one Temporal workflow ([`workflow.py`](resumable_eval/workflow.py)): it goes through the questions in order and asks the primary provider each one in an activity with a 1-second timeout and a retry policy of 5 attempts (waits of 0.1, 0.2, 0.4 and 0.8 s).
-2. When all 5 attempts fail, the workflow asks the fallback provider the same question and records that it did. When the fallback gives up too, the question is recorded as unanswered, with the kind of the last error, and the run goes on.
+1. One run is one Temporal workflow ([`workflow.py`](resumable_eval/workflow.py)): it goes through the questions in order and asks the primary provider each one in an activity with a 1-second timeout and a retry policy of 6 attempts (waits of 0.1, 0.2, 0.4, 0.8 and 1.6 s).
+2. When all 6 attempts fail, the workflow asks the fallback provider the same question and records that it did. When the fallback gives up too, the question is recorded as unanswered, with the kind of the last error, and the run goes on.
 3. Before a question starts, the workflow reserves the most it can cost: a prompt of 1,024 tokens (the longest in the data has 905) and the 256-token output cap of the benchmark, at the fallback's price, $0.01024. A question only starts if the spend plus every open reservation fits in the budget; after the answer, its reservation is replaced by the real cost. So the spend never passes the budget, and the run stops with `budget exhausted after question N` when the next reservation does not fit ([`budget.py`](resumable_eval/budget.py)).
 4. A second activity writes each result to SQLite under the key (run, question); the first write wins, so writing it again changes nothing. The provider activity adds every call that returned an answer to a ledger.
 5. Temporal stores the result of every finished step in the run's event history, so a new worker that takes over after a crash replays the workflow against that history and goes on at the first step that had not finished.
@@ -120,7 +120,7 @@ With `approval_timeout_seconds` set, the workflow waits after the last question 
 | `test_versioning.py` | A run started on the code of version 1.0 finishes on the new code by the old budget rule, with no failed workflow task; a new run takes the new rule; replaying the old history without `workflow.patched` fails with a non-determinism error. |
 | `test_approval.py` | The run waits for `approve` or `reject`, shows its summary to a query meanwhile, and ends as `not approved` when nobody decides in time. |
 | `test_workflow.py::test_failed_calls_are_retried_until_they_answer` | Retries happen, and the answer comes from the first attempt the plan lets through. |
-| `test_workflow.py::test_the_fallback_answers_when_the_primary_gives_up` | After five failed attempts the fallback answers, at the fallback's price. |
+| `test_workflow.py::test_the_fallback_answers_when_the_primary_gives_up` | After six failed attempts the fallback answers, at the fallback's price. |
 | `test_workflow.py::test_a_question_both_providers_give_up_on_is_recorded_as_unanswered_and_the_run_goes_on` | When the fallback fails too, the question is saved as unanswered with its error kind, counted, and the run completes. |
 | `test_workflow.py::test_the_budget_reserves_the_worst_case_and_the_spend_never_passes_it` | The run stops when the next worst case does not fit, and the spend stays within the budget. |
 | `test_workflow.py::test_questions_in_flight_at_once_give_the_same_results_as_one_at_a_time` | Asking four questions at once changes no result and no sum. |
