@@ -200,6 +200,10 @@ The budget run stops after question 98 with $0.0399 spent: the next question cou
 - The approval signals carry no identity: whoever can send a signal can approve.
 - The prices are made up, not anyone's price list.
 
+## Current focus
+
+My recent work focuses on numerical reliability for scientific machine learning ([`sciml-precision-audit`](https://github.com/zuhalsicim/sciml-precision-audit)) and formal SQL verification in Lean 4 ([`sql-rewrite-scorecard`](https://github.com/zuhalsicim/sql-rewrite-scorecard)). Full write-ups are at [zuhalsicimkaradavut.com](https://zuhalsicimkaradavut.com).
+
 ## Licence
 
 MIT
