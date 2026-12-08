@@ -9,13 +9,15 @@ from resumable_eval import store
 from resumable_eval.activities import Activities, recorded_answers
 from resumable_eval.budget import Budget, worst_case
 from resumable_eval.faults import LATENCY_CAP_SECONDS, planned_fault, planned_latency
+from resumable_eval.harness import planned_faults
 from resumable_eval.shared import FALLBACK, PRICES, PRIMARY, Faults, Result, RunConfig, cost
 
 FAULTS = Faults(dead_rate=0.1, flaky_rate=0.3)
 
 
 def plan(seed: int, question_id: int, faults: Faults = FAULTS) -> list[str | None]:
-    return [planned_fault(seed, "q4_k_m", question_id, attempt, faults) for attempt in range(1, 6)]
+    attempts = RunConfig("", 1, 1.0).max_attempts
+    return [planned_fault(seed, "q4_k_m", question_id, attempt, faults) for attempt in range(1, attempts + 1)]
 
 
 def test_the_same_seed_plans_the_same_faults():
@@ -23,15 +25,23 @@ def test_the_same_seed_plans_the_same_faults():
     assert [plan(7, q) for q in range(300)] != [plan(8, q) for q in range(300)]
 
 
-def test_two_attempts_lost_in_crashes_cannot_send_an_answerable_question_to_the_fallback():
+def test_three_attempts_lost_in_crashes_cannot_send_an_answerable_question_to_the_fallback():
     # An answerable question fails at most twice. A lost attempt that would have failed changes nothing;
     # one that would have answered moves the same answer to the next attempt. So the worst case uses
-    # 2 failures + 2 lost attempts + 1 answer = 5 attempts, and the retry policy allows 5.
+    # 2 failures + 3 lost attempts + 1 answer = 6 attempts, and the retry policy allows 6.
     plans = [plan(7, q) for q in range(1034)]
     most_failures = max(sum(1 for f in p if f) for p in plans if not all(p))
     assert most_failures == 2
-    assert most_failures + 2 + 1 <= RunConfig("", 1, 1.0).max_attempts
+    assert most_failures + 3 + 1 <= RunConfig("", 1, 1.0).max_attempts
     assert any(all(p) for p in plans), "some questions are dead"
+
+
+def test_the_readme_fault_tallies_count_the_sixth_attempt():
+    # Dead questions fail every attempt, so the sixth attempt adds one error per dead question.
+    two_hundred = planned_faults(RunConfig("sample", 200, 1.0), 200)
+    assert (two_hundred["dead"], two_hundred["flaky"], two_hundred["error"], two_hundred["hang"]) == (2, 12, 27, 3)
+    after_98 = planned_faults(RunConfig("sample", 200, 0.05), 98)
+    assert (after_98["dead"], after_98["flaky"], after_98["error"], after_98["hang"]) == (1, 6, 15, 1)
 
 
 def test_rate_limits_only_refuse_the_first_attempt_and_move_no_other_fault():

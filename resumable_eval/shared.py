@@ -55,8 +55,8 @@ class RunConfig:
     fallback: Provider = FALLBACK
     faults: Faults = field(default_factory=Faults)  # injected into the primary
     fallback_faults: Faults = NO_FAULTS  # injected into the fallback: none by default
-    max_attempts: int = 5  # per provider and question
-    first_retry_seconds: float = 0.1  # then 0.2, 0.4, 0.8
+    max_attempts: int = 6  # 2 planned failures + 3 crashes + the recorded answer
+    first_retry_seconds: float = 0.1  # then 0.2, 0.4, 0.8, 1.6
     call_timeout_seconds: float = 1.0
     max_prompt_tokens: int = 1024  # an upper bound on every prompt (the longest in data/ has 905 tokens)
     max_tokens: int = 256  # the cap on generated tokens of one call, as in the benchmark
